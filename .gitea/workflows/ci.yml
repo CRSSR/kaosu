@@ -1,0 +1,44 @@
+name: ci
+
+# CI крутится на gitea-runner сервера crssr. Код приезжает зеркалом с GitHub.
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: api/go.mod
+          # кеш отключён: cache-save poststep зависает на gitea-runner
+          cache: false
+      - name: vet + test
+        working-directory: api
+        run: go vet ./... && go test ./...
+
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Сборка Nuxt
+        working-directory: frontend
+        run: npm ci && npm run build
+
+  compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Проверка боевого compose
+        run: |
+          POSTGRES_PASSWORD=x MINIO_ROOT_USER=kaosu MINIO_ROOT_PASSWORD=x \
+            docker compose -f docker-compose.prod.yml config --quiet
